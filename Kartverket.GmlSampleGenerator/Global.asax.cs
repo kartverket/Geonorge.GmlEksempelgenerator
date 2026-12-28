@@ -9,6 +9,7 @@ using System.Web;
 using System.Web.Mvc;
 using System.Web.Optimization;
 using System.Web.Routing;
+using Kartverket.GmlSampleGenerator.Helpers;
 using Kartverket.GmlSampleGenerator.Models.Translations;
 
 namespace Kartverket.GmlSampleGenerator
@@ -27,7 +28,15 @@ namespace Kartverket.GmlSampleGenerator
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
-            ValidateReturnUrl(Context.Request.QueryString);
+            if (!IsReturnUrlValid(Context.Request.QueryString))
+            {
+                Response.StatusCode = 400;
+                Response.TrySkipIisCustomErrors = true;
+                Response.ContentType = "text/plain";
+                Response.Write("Invalid returnUrl");
+                Context.ApplicationInstance.CompleteRequest();
+                return;
+            }
 
             var cookie = Context.Request.Cookies["_culture"];
             if (cookie == null)
@@ -44,24 +53,13 @@ namespace Kartverket.GmlSampleGenerator
             }
         }
 
-        void ValidateReturnUrl(NameValueCollection queryString)
+        bool IsReturnUrlValid(NameValueCollection queryString)
         {
-            if (queryString != null)
-            {
-                var returnUrl = queryString.Get("returnUrl");
-                if (!string.IsNullOrEmpty(returnUrl))
-                {
-                    returnUrl = returnUrl.Replace("http://", "");
-                    returnUrl = returnUrl.Replace("https://", "");
+            var returnUrl = queryString?.Get("returnUrl");
+            if (string.IsNullOrEmpty(returnUrl))
+                return true;
 
-                    var host = Request.Url.Host;
-                    if (returnUrl.StartsWith("localhost:10269"))
-                        host = "localhost";
-
-                    if (!returnUrl.StartsWith(host))
-                        HttpContext.Current.Response.StatusCode = 400;
-                }
-            }
+            return ReturnUrlHelper.GetSafeReturnUrl(returnUrl, Request.Url) != null;
         }
     }
 }

@@ -86,20 +86,33 @@ namespace Kartverket.GmlSampleGenerator.Controllers
             }
             Response.Cookies.Add(cookie);
 
-            if (!string.IsNullOrEmpty(returnUrl))
-                return Redirect(returnUrl);
+            var safeReturnUrl = ReturnUrlHelper.GetSafeReturnUrl(returnUrl, Request.Url);
+            if (safeReturnUrl != null)
+                return Redirect(safeReturnUrl);
             else
                 return RedirectToAction("Index");
         }
 
         [HttpPost]
-        public FileContentResult GmlFromXsdUrl(string urlToXsd)
+        public ActionResult GmlFromXsdUrl(string urlToXsd)
         {
-            if (!string.IsNullOrEmpty(urlToXsd)) 
+            if (!string.IsNullOrEmpty(urlToXsd))
             {
-                CheckFileSize(urlToXsd);
-                Stream xsdStream = WebRequest.Create(urlToXsd).GetResponse().GetResponseStream();
-                string xsdFilename = urlToXsd.Split('/').Last();
+                MemoryStream xsdStream;
+                try
+                {
+                    xsdStream = SafeXsdDownloader.Download(urlToXsd);
+                }
+                catch (XsdDownloadException ex)
+                {
+                    Response.StatusCode = (int)HttpStatusCode.BadRequest;
+                    Response.TrySkipIisCustomErrors = true;
+                    return Content(ex.Message, "text/plain");
+                }
+
+                string xsdFilename = Path.GetFileName(new Uri(urlToXsd.Trim()).AbsolutePath);
+                if (string.IsNullOrEmpty(xsdFilename))
+                    xsdFilename = "schema.xsd";
 
                 return GmlFileFromXsdStream(xsdStream, xsdFilename);
             }
@@ -130,22 +143,6 @@ namespace Kartverket.GmlSampleGenerator.Controllers
             string gmlFileName = $"{fileNameWithoutExtension}-Example-GML-{timestamp}.xml";
 
             return File(gmlStream.ToArray(), "text/xml", gmlFileName);
-        }
-
-        private void CheckFileSize(string urlToXsd)
-        {
-            Stream xsdStream = WebRequest.Create(urlToXsd).GetResponse().GetResponseStream();
-
-            var buffer = new byte[4096];
-            long totalBytesRead = 0;
-            int bytesRead;
-
-            while ((bytesRead = xsdStream.Read(buffer, 0, buffer.Length)) > 0)
-            {
-                totalBytesRead += bytesRead;
-                if (totalBytesRead > 10485760) // 10 MB
-                    throw new Exception("File size too large");
-            }
         }
     }
 }
