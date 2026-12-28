@@ -86,8 +86,9 @@ namespace Kartverket.GmlSampleGenerator.Controllers
             }
             Response.Cookies.Add(cookie);
 
-            if (!string.IsNullOrEmpty(returnUrl))
-                return Redirect(returnUrl);
+            var safeReturnUrl = ReturnUrlHelper.GetSafeReturnUrl(returnUrl, Request.Url);
+            if (safeReturnUrl != null)
+                return Redirect(safeReturnUrl);
             else
                 return RedirectToAction("Index");
         }
