@@ -2,6 +2,8 @@
 using Xunit;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Xml;
 using System.Xml.Linq;
 using static Kartverket.Generators.SampleGmlGenerator;
 
@@ -42,6 +44,37 @@ namespace Kartverket.Generators.Tests
 
             // Final test: gmlDoc somehow equals referenceGml...
             //XDocument referenceGml = XDocument.Load("Lufthavn_El.gml");
+        }
+
+        [Fact]
+        public void ShouldGenerateEpsg4258SamplesInLatitudeLongitudeOrder()
+        {
+            const string xsdFilename = "lufthavn_el_2_0.xsd";
+            using (FileStream xsd = File.OpenRead(xsdFilename))
+            using (MemoryStream gml = new SampleGmlGenerator(xsd, xsdFilename).GenerateGml())
+            {
+                gml.Position = 0;
+                XDocument doc = XDocument.Load(gml);
+
+                // The sample point represents a position inside the Lufthavnlys polygon.
+                XNamespace app = doc.Root.GetNamespaceOfPrefix("app");
+                XElement light = doc.Descendants(app + "Lufthavnlys").Single();
+                light.Descendants(XmlNsGml + "pos").Single().Value.Should().Be("59.73599158 10.01249078");
+
+                foreach (string type in new[] { "Point", "Curve", "Polygon" })
+                {
+                    XElement geometry = doc.Descendants(XmlNsGml + type).First();
+                    geometry.Attribute("srsName").Value.Should().Be("urn:ogc:def:crs:EPSG::4258");
+                    string positions = geometry.Descendants(XmlNsGml + (type == "Point" ? "pos" : "posList")).Single().Value;
+                    string[] values = positions.Split(' ');
+                    (values.Length % 2).Should().Be(0);
+                    for (int i = 0; i < values.Length; i += 2)
+                    {
+                        XmlConvert.ToDouble(values[i]).Should().BeInRange(59, 60);
+                        XmlConvert.ToDouble(values[i + 1]).Should().BeInRange(10, 11);
+                    }
+                }
+            }
         }
 
         [Fact]
